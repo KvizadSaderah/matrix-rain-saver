@@ -61,11 +61,11 @@ Everything runs **offline**: no process in this project ever touches the network
 
 | | |
 |---|---|
-| OS | Linux + **X11** (any WM; developed on DWM). **Wayland is not supported** |
+| OS | Linux + **X11** (any WM; developed on DWM) — everything, locker included. **macOS 11+** — saver only (see below). **Wayland is not supported** |
 | GPU | OpenGL 3.3+ — any Mesa/NVIDIA driver from this decade will do |
 | Python | 3.11+ |
 | Build tools | `cmake`, `g++`, `make`, `curl`, `git` — to build msdfgen (atlas generator) |
-| Locker | `xsecurelock` + `xss-lock` from your distribution's repositories |
+| Locker | `xsecurelock` + `xss-lock` from your distribution's repositories (Linux only) |
 
 ## Installation
 
@@ -90,6 +90,36 @@ For details, including a manual install and idle auto-locking, see
 
 # A single window at a given geometry (for debugging and tuning)
 .venv/bin/python -m matrixrain --geometry 1920x1080+0+0
+```
+
+### macOS
+
+The saver works: rain, bloom, palettes, Cyrillic, headline decoding, the SQLite feed
+and the whole TOML config — same as on Linux. Same command:
+
+```sh
+.venv/bin/python -m matrixrain --standalone
+```
+
+Differences from Linux:
+
+- **No locker.** `bin/matrix-lock` needs xsecurelock and PAM, both Linux. On macOS a
+  third-party process cannot replace `loginwindow`, and a fullscreen window that traps
+  input is escapable via Cmd-Tab and force quit — it is not a security boundary. Use
+  the system lock.
+- **This is not a `.saver` bundle.** It will not show up in System Settings → Lock
+  Screen; that slot only takes ObjC/Swift plugins. For idle start, use your own
+  `launchd` agent.
+- Exits on any key, click, or noticeable pointer movement, as on Linux — but each
+  window watches its own input (macOS has no display-wide grabs).
+- `--geometry WxH+X+Y` is in **device pixels**, not points: a full Retina screen on a
+  14" MacBook Pro is `3024x1964+0+0`.
+
+The window layer is GLFW/Cocoa (`matrixrain/macwin.py`) instead of Xlib/GLX; renderer,
+shaders and text layer are shared. Backend self-check:
+
+```sh
+.venv/bin/python test_macwin.py
 ```
 
 ### The locker

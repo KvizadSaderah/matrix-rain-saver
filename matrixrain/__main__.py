@@ -49,18 +49,19 @@ def _coverage_cells(mons, wx, wy, grid_w, grid_h, cell):
 
 
 def run_renderer(cfg, *, geometry=None, embed=None, monitor_name=None, timeout=None,
-                 world=None, t0=None):
+                 world=None, t0=None, exit_on_input=False):
     import moderngl
 
-    from .glx import GLWindow
     from .renderer.engine import Engine
     from .text.share import TextShare
-    from .xwindow import monitors, window_root_position, world_bbox
+    from .window import GLWindow, monitors, world_bbox
 
     if monitor_name:
         cfg = cfg.for_monitor(monitor_name)
 
     if embed is not None:
+        from .xwindow import window_root_position
+
         ex, ey, ew, eh = window_root_position(embed)
         win = GLWindow(0, 0, ew, eh, parent=embed, override_redirect=False)
         own_rect = (ex, ey, ew, eh)
@@ -148,9 +149,13 @@ def run_renderer(cfg, *, geometry=None, embed=None, monitor_name=None, timeout=N
             t = (wall - t0 - pause_offset) if t0 is not None else (mono - start_mono - pause_offset)
             if timeout is not None and now - start_mono > timeout:
                 break
+            if exit_on_input and (win.input_seen() or win.should_close()):
+                break
             resized = win.poll_resize()
             if resized:
                 if embed is not None:
+                    from .xwindow import window_root_position
+
                     ex, ey, ew, eh = window_root_position(embed)
                     engine.resize(resized, (ex - wx, ey - wy, resized[0], resized[1]))
                 else:
@@ -192,6 +197,8 @@ def main():
     ap.add_argument("--world", type=parse_geometry, help="world bounding box WxH+X+Y (set by the launcher)")
     ap.add_argument("--t0", type=float, help="shared wall-clock time base (set by the launcher)")
     ap.add_argument("--timeout", type=float, help="exit after N seconds (testing)")
+    ap.add_argument("--exit-on-input", action="store_true",
+                    help="quit on any key/click/pointer move in this window (macOS saver)")
     args = ap.parse_args()
 
     from pathlib import Path
@@ -208,7 +215,8 @@ def main():
                      timeout=args.timeout, world=args.world, t0=args.t0)
     else:
         run_renderer(cfg, geometry=args.geometry, monitor_name=args.monitor,
-                     timeout=args.timeout, world=args.world, t0=args.t0)
+                     timeout=args.timeout, world=args.world, t0=args.t0,
+                     exit_on_input=args.exit_on_input)
 
 
 if __name__ == "__main__":

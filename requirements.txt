@@ -1,5 +1,6 @@
 moderngl>=5.10
 numpy>=1.26
-python-xlib>=0.33
 Pillow>=10.0
 wcwidth>=0.2
+python-xlib>=0.33; sys_platform != "darwin"
+glfw>=2.7; sys_platform == "darwin"

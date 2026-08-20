@@ -9,7 +9,7 @@ The detailed guide. For the short version see the [README](../README.en.md).
 
 | Component | Requirement | Why |
 |---|---|---|
-| OS | Linux with **X11** | The window layer is built on Xlib/RandR/GLX |
+| OS | Linux with **X11**, or macOS 11+ | Window layer: Xlib/RandR/GLX on Linux, GLFW/Cocoa on macOS |
 | Server | Any WM, or none | Windows are `override-redirect`, so the WM leaves them alone |
 | GPU | OpenGL **3.3 core** | The whole renderer is shader-based |
 | Python | **3.11+** | Uses `tomllib` from the standard library |

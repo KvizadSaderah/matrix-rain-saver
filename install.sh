@@ -23,7 +23,7 @@ echo "using $PY ($($PY --version))"
 
 # --- system prerequisites ---
 for t in cmake g++ make curl git; do
-    command -v "$t" >/dev/null 2>&1 || die "$t not found (sudo apt install cmake g++ make curl git)"
+    command -v "$t" >/dev/null 2>&1 || die "$t not found (Linux: sudo apt install cmake g++ make curl git; macOS: xcode-select --install && brew install cmake)"
 done
 
 # --- venv + python deps ---
@@ -50,7 +50,8 @@ if [[ ! -x "$MSDFGEN" ]]; then
         -DMSDFGEN_DISABLE_SVG=ON \
         -DMSDFGEN_DISABLE_PNG=OFF \
         -DMSDFGEN_INSTALL=OFF >/dev/null
-    cmake --build "$ROOT/build/msdfgen-build" -j"$(nproc)" >/dev/null
+    JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+    cmake --build "$ROOT/build/msdfgen-build" -j"$JOBS" >/dev/null
     mkdir -p "$ROOT/build/msdfgen/bin"
     find "$ROOT/build/msdfgen-build" -maxdepth 2 -type f -name msdfgen -perm -u+x \
         -exec cp {} "$MSDFGEN" \; -quit

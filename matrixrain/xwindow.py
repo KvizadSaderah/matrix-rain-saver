@@ -8,23 +8,13 @@ fine: XIDs are server-side and global.
 """
 
 import time
-from dataclasses import dataclass
 
 from Xlib import X, display
 from Xlib.ext import randr
 
+from .geom import Monitor, world_bbox  # re-exported: callers import them from here
 
-@dataclass(frozen=True)
-class Monitor:
-    name: str
-    x: int
-    y: int
-    width: int
-    height: int
-
-    @property
-    def geometry(self) -> str:
-        return f"{self.width}x{self.height}+{self.x}+{self.y}"
+__all__ = ["Monitor", "world_bbox", "monitors", "window_root_position", "InputWatcher"]
 
 
 def monitors() -> list[Monitor]:
@@ -38,15 +28,6 @@ def monitors() -> list[Monitor]:
         return result
     finally:
         d.close()
-
-
-def world_bbox(mons: list[Monitor]) -> tuple[int, int, int, int]:
-    """Bounding box (x, y, w, h) of all monitors — the shared rain's world."""
-    x0 = min(m.x for m in mons)
-    y0 = min(m.y for m in mons)
-    x1 = max(m.x + m.width for m in mons)
-    y1 = max(m.y + m.height for m in mons)
-    return x0, y0, x1 - x0, y1 - y0
 
 
 def window_root_position(window_id: int) -> tuple[int, int, int, int]:

@@ -14,7 +14,10 @@ import subprocess
 import sys
 import time
 
-from .xwindow import InputWatcher, monitors, world_bbox
+from .window import monitors, world_bbox
+
+# macOS has no display-wide input grab: renderers exit themselves on input.
+_SELF_EXITING = sys.platform == "darwin"
 
 
 def _selected_monitors(cfg):
@@ -46,17 +49,23 @@ def run(cfg, timeout=None, config_path=None):
             cmd = [sys.executable, "-m", "matrixrain",
                    "--geometry", mon.geometry, "--monitor", mon.name,
                    "--world", world, "--t0", t0]
+            if _SELF_EXITING:
+                # No display-wide grabs on macOS: each renderer watches its own window
+                # and quits, and the loop below tears the rest down when any child dies.
+                cmd.append("--exit-on-input")
             if config_path:
                 cmd += ["--config", str(config_path)]
             children.append(subprocess.Popen(cmd))
 
         # Children map their windows, then we take the grabs (retry loop inside).
         time.sleep(0.3)
-        try:
-            watcher = InputWatcher()
-        except RuntimeError as e:
-            print(f"warning: {e}; falling back to no-grab mode (exit via SIGTERM)",
-                  file=sys.stderr)
+        if not _SELF_EXITING:
+            from .xwindow import InputWatcher
+            try:
+                watcher = InputWatcher()
+            except RuntimeError as e:
+                print(f"warning: {e}; falling back to no-grab mode (exit via SIGTERM)",
+                      file=sys.stderr)
 
         stop = {"flag": False}
 
