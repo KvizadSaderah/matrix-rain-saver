@@ -34,23 +34,25 @@ def _init():
 
 
 def monitors() -> list[Monitor]:
-    """All displays, in device pixels, origin at the primary display's top-left."""
+    """All displays in POINTS, origin at the primary display's top-left.
+
+    Points, not device pixels. Pixels are per-display: a 2x built-in screen next to a
+    1x external one has no single pixel space, and scaling each display's origin by its
+    own factor produces rectangles that overlap instead of tiling. Points are the one
+    coordinate space the whole arrangement shares.
+
+    Points are also the right unit for the glyph grid, which is world / cell_size:
+    measuring in backing pixels would double the column count on a Retina display and
+    halve the apparent glyph size against the Linux build.
+    """
     _init()
     result = []
     for i, m in enumerate(glfw.get_monitors()):
         px, py = glfw.get_monitor_pos(m)
         mode = glfw.get_video_mode(m)
-        sx, sy = glfw.get_monitor_content_scale(m)
         name = glfw.get_monitor_name(m)
         name = name.decode() if isinstance(name, bytes) else (name or f"display-{i}")
-        result.append(Monitor(
-            name,
-            round(px * sx), round(py * sy),
-            round(mode.size.width * sx), round(mode.size.height * sy),
-        ))
-    # ponytail: mixed-DPI multi-monitor puts each display in its own pixel scale, so the
-    # world bbox is only approximate there. Uniform-scale setups are exact. Revisit if
-    # anyone actually runs 1x and 2x displays side by side.
+        result.append(Monitor(name, px, py, mode.size.width, mode.size.height))
     return result
 
 
@@ -139,14 +141,12 @@ class GLWindow:
         # application — which a renderer spawned from a terminal is not — so the saver
         # ran with nothing on screen. A borderless window shows regardless; the level
         # bump below then puts it over the menu bar and Dock.
-        sx, sy = self._scale_at(x, y)
         glfw.window_hint(glfw.DECORATED, False)
         glfw.window_hint(glfw.FLOATING, True)
-        self.win = glfw.create_window(max(1, round(width / sx)),
-                                      max(1, round(height / sy)), title, None, None)
+        self.win = glfw.create_window(max(1, width), max(1, height), title, None, None)
         if not self.win:
             raise RuntimeError("failed to create a GL 3.3 core window")
-        glfw.set_window_pos(self.win, round(x / sx), round(y / sy))
+        glfw.set_window_pos(self.win, x, y)
         if override_redirect:
             _raise_to_saver_level(self.win)
             glfw.focus_window(self.win)
@@ -155,27 +155,18 @@ class GLWindow:
         glfw.swap_interval(1)
         glfw.set_input_mode(self.win, glfw.CURSOR, glfw.CURSOR_HIDDEN)
 
+        # Geometry in, framebuffer out: callers speak points, the engine allocates its
+        # FBOs in real pixels, and on Retina those differ by the display's scale.
         self.width, self.height = glfw.get_framebuffer_size(self.win)
-        if (self.width, self.height) != (width, height):
-            # The engine renders at the real framebuffer size, but the multi-monitor
-            # world/viewport math upstream assumes the requested rect — say so instead
-            # of drawing a silently misaligned crop.
-            print(f"warning: asked for {width}x{height}px, got "
-                  f"{self.width}x{self.height}px", file=sys.stderr)
+        got = glfw.get_window_size(self.win)
+        if got != (width, height):
+            print(f"warning: asked for {width}x{height}pt, got {got[0]}x{got[1]}pt",
+                  file=sys.stderr)
         self._input = False
         self._pointer_origin = None
         glfw.set_key_callback(self.win, self._on_key)
         glfw.set_mouse_button_callback(self.win, self._on_button)
         glfw.set_cursor_pos_callback(self.win, self._on_motion)
-
-    @staticmethod
-    def _scale_at(x, y):
-        """Content scale of the display containing pixel (x, y); primary's as fallback."""
-        for handle, mon in zip(glfw.get_monitors(), monitors()):
-            if mon.x <= x < mon.x + mon.width and mon.y <= y < mon.y + mon.height:
-                return glfw.get_monitor_content_scale(handle)
-        primary = glfw.get_primary_monitor()
-        return glfw.get_monitor_content_scale(primary) if primary else (1.0, 1.0)
 
     # --- input: any key, any click, or a pointer nudge ends the saver ---
 

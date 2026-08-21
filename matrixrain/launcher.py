@@ -43,7 +43,7 @@ def run(cfg, timeout=None, config_path=None):
         # One shared world (bbox of ALL monitors, even unselected ones, so the
         # grid stays identical whichever subset is shown) and one time base.
         wx, wy, ww, wh = world_bbox(monitors())
-        world = f"{ww}x{wh}+{wx}+{wy}"
+        world = f"{ww}x{wh}{wx:+d}{wy:+d}"  # signed: the bbox origin can be negative
         t0 = f"{time.time():.3f}"
         for mon in selected:
             cmd = [sys.executable, "-m", "matrixrain",

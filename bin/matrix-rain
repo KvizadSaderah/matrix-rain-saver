@@ -24,7 +24,14 @@ PY="$ROOT/.venv/bin/python"
 }
 
 cd "$ROOT"
-if [ "$#" -eq 0 ]; then
-    exec "$PY" -m matrixrain --standalone
-fi
-exec "$PY" -m matrixrain "$@"
+
+# Imply --standalone unless a mode was named. Checking for "no arguments at all" is not
+# enough: `matrix-rain --timeout 30` would then reach argparse with no mode and fail.
+for arg in "$@"; do
+    case "$arg" in
+        --standalone|--geometry|--geometry=*|--embed-window|--embed-window=*|-h|--help)
+            exec "$PY" -m matrixrain "$@"
+            ;;
+    esac
+done
+exec "$PY" -m matrixrain --standalone "$@"

@@ -15,7 +15,10 @@ class Monitor:
 
     @property
     def geometry(self) -> str:
-        return f"{self.width}x{self.height}+{self.x}+{self.y}"
+        # Explicit sign on both offsets. "+{x}" would emit "+-1169" for a display
+        # placed left of or above the primary one, which parse_geometry rejects.
+        # X11 never hits this (the RandR root starts at 0,0); macOS does.
+        return f"{self.width}x{self.height}{self.x:+d}{self.y:+d}"
 
 
 def world_bbox(mons: list[Monitor]) -> tuple[int, int, int, int]:
