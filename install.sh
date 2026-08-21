@@ -70,4 +70,4 @@ else
 fi
 
 echo
-echo "install complete. Run: .venv/bin/python -m matrixrain --standalone"
+echo "install complete. Run: bin/matrix-rain"

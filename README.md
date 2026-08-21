@@ -86,11 +86,16 @@ cd matrix-rain-saver
 
 ```sh
 # Скринсейвер на все мониторы; выход по любой клавише или движению мыши
-.venv/bin/python -m matrixrain --standalone
+bin/matrix-rain
 
 # Одно окно с заданной геометрией (для отладки и подбора настроек)
-.venv/bin/python -m matrixrain --geometry 1920x1080+0+0
+bin/matrix-rain --geometry 1920x1080+0+0
 ```
+
+`bin/matrix-rain` работает из любого каталога, его можно положить симлинком в `PATH`.
+Форма `.venv/bin/python -m matrixrain --standalone` тоже работает, но **только из корня
+репозитория**: пакет в venv не установлен, и из другого каталога Python его не найдёт
+(`No module named matrixrain`).
 
 ### macOS
 

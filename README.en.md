@@ -86,11 +86,16 @@ For details, including a manual install and idle auto-locking, see
 
 ```sh
 # Screensaver across all monitors; any key or mouse movement exits
-.venv/bin/python -m matrixrain --standalone
+bin/matrix-rain
 
 # A single window at a given geometry (for debugging and tuning)
-.venv/bin/python -m matrixrain --geometry 1920x1080+0+0
+bin/matrix-rain --geometry 1920x1080+0+0
 ```
+
+`bin/matrix-rain` works from any directory and can be symlinked onto `PATH`. The form
+`.venv/bin/python -m matrixrain --standalone` works too, but **only from the repository
+root**: the package is not installed into the venv, so from anywhere else Python will
+not find it (`No module named matrixrain`).
 
 ### macOS
 

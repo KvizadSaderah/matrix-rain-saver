@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Black Triangle and contributors. See LICENSE for terms.
+# Run the saver from anywhere.
+#
+# The package is not installed into the venv — it is just a directory in the checkout —
+# so `python -m matrixrain` only resolves when the current directory is the repository
+# root. This script finds the root from its own location and runs there, so it works
+# from any directory and can be symlinked onto PATH.
+#
+#   bin/matrix-rain                          # cover every display
+#   bin/matrix-rain --geometry 1400x900+0+0  # one window, for tuning the config
+#
+# Any arguments are passed through to `python -m matrixrain`; with none, --standalone
+# is used.
+set -eu
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+PY="$ROOT/.venv/bin/python"
+
+[ -x "$PY" ] || {
+    echo "no venv at $PY — run ./install.sh in $ROOT first" >&2
+    exit 1
+}
+
+cd "$ROOT"
+if [ "$#" -eq 0 ]; then
+    exec "$PY" -m matrixrain --standalone
+fi
+exec "$PY" -m matrixrain "$@"
