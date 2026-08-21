@@ -11,7 +11,10 @@ the X11 backend does, and converts to/from Cocoa points internally. On Retina th
 differ by the display's content scale.
 """
 
+import ctypes
+import ctypes.util
 import sys
+import time
 
 import glfw
 
@@ -51,12 +54,60 @@ def monitors() -> list[Monitor]:
     return result
 
 
-def _monitor_handle_for(x, y, width, height):
-    """The GLFW monitor whose pixel rect is exactly (x, y, width, height), or None."""
-    for handle, mon in zip(glfw.get_monitors(), monitors()):
-        if (mon.x, mon.y, mon.width, mon.height) == (x, y, width, height):
-            return handle
-    return None
+# NSScreenSaverWindowLevel. The menu bar sits at 24 and the Dock at 20, so a plain
+# floating window (level 3) leaves both on top of the rain.
+_SAVER_WINDOW_LEVEL = 1000
+
+
+def _objc():
+    """The ObjC runtime, via ctypes — the same approach glx.py uses for Xlib, and a
+    whole pyobjc dependency avoided for three message sends."""
+    lib = ctypes.CDLL(ctypes.util.find_library("objc"))
+    lib.sel_registerName.restype = ctypes.c_void_p
+    lib.sel_registerName.argtypes = [ctypes.c_char_p]
+    lib.objc_getClass.restype = ctypes.c_void_p
+    lib.objc_getClass.argtypes = [ctypes.c_char_p]
+    return lib
+
+
+def _send(lib, receiver, selector, restype, argtypes, *args):
+    """One objc_msgSend call. Its prototype must be redeclared per call site: the real
+    function is variadic and ctypes has to know the exact signature to marshal correctly."""
+    fn = ctypes.CDLL(ctypes.util.find_library("objc")).objc_msgSend
+    fn.restype = restype
+    fn.argtypes = [ctypes.c_void_p, ctypes.c_void_p] + list(argtypes)
+    return fn(ctypes.c_void_p(receiver), ctypes.c_void_p(lib.sel_registerName(selector)), *args)
+
+
+def _raise_to_saver_level(window):
+    """Show the window above everything, and make this process the active app.
+
+    Two separate problems. setLevel: puts us over the menu bar (24) and Dock (20), which
+    a plain FLOATING window (3) does not clear. activateIgnoringOtherApps: is what
+    actually gets the window on screen: a renderer spawned from a terminal is not the
+    active application, and without activating, macOS composites the window only
+    sometimes — the saver would appear on one run and silently not on the next.
+    """
+    try:
+        lib = _objc()
+        ns_window = glfw.get_cocoa_window(window)
+        if not ns_window:
+            return
+        _send(lib, ns_window, b"setLevel:", None, [ctypes.c_long], _SAVER_WINDOW_LEVEL)
+        app_class = lib.objc_getClass(b"NSApplication")
+        app = _send(lib, app_class, b"sharedApplication", ctypes.c_void_p, [])
+        # Assert activation a few times over the first moments. The terminal we were
+        # launched from is the active application and re-asserts itself while our process
+        # is still registering with the WindowServer; a single activate loses that race
+        # often enough that the saver appears on some runs and not others.
+        for _ in range(5):
+            if app:
+                _send(lib, app, b"activateIgnoringOtherApps:", None, [ctypes.c_bool], True)
+            _send(lib, ns_window, b"makeKeyAndOrderFront:", None, [ctypes.c_void_p], None)
+            glfw.poll_events()
+            time.sleep(0.06)
+    except Exception as e:  # not fatal — the rain still runs, just maybe not on top
+        print(f"warning: could not raise window level ({e})", file=sys.stderr)
 
 
 class GLWindow:
@@ -83,34 +134,22 @@ class GLWindow:
         glfw.window_hint(glfw.DEPTH_BITS, 0)
         glfw.window_hint(glfw.STENCIL_BITS, 0)
 
-        # Covering a whole display: go real fullscreen. That is the only way to get
-        # above the menu bar and Dock without pyobjc — a borderless window sits at
-        # NSFloatingWindowLevel (3), the menu bar at 24, and would draw over us.
-        target = _monitor_handle_for(x, y, width, height) if override_redirect else None
-        if target is not None:
-            # Ask in PIXELS, not points. macOS reports the current mode in points
-            # (1512x982) but enumerates available modes in pixels (…3024x1964), so a
-            # point-sized request matches nothing exactly and GLFW switches the display
-            # to the nearest listed mode. The pixel size is an exact hit on the mode
-            # already in use, so the resolution stays put and we get a borderless
-            # fullscreen window above the menu bar and Dock.
-            mode = glfw.get_video_mode(target)
-            glfw.window_hint(glfw.RED_BITS, mode.bits.red)
-            glfw.window_hint(glfw.GREEN_BITS, mode.bits.green)
-            glfw.window_hint(glfw.BLUE_BITS, mode.bits.blue)
-            glfw.window_hint(glfw.REFRESH_RATE, mode.refresh_rate)
-            self.win = glfw.create_window(width, height, title, target, None)
-        else:
-            sx, sy = self._scale_at(x, y)
-            glfw.window_hint(glfw.DECORATED, False)
-            glfw.window_hint(glfw.FLOATING, True)
-            self.win = glfw.create_window(max(1, round(width / sx)),
-                                          max(1, round(height / sy)), title, None, None)
+        # A borderless window, never GLFW's fullscreen mode. GLFW fullscreen on macOS
+        # creates a window that stays invisible unless the process is the active
+        # application — which a renderer spawned from a terminal is not — so the saver
+        # ran with nothing on screen. A borderless window shows regardless; the level
+        # bump below then puts it over the menu bar and Dock.
+        sx, sy = self._scale_at(x, y)
+        glfw.window_hint(glfw.DECORATED, False)
+        glfw.window_hint(glfw.FLOATING, True)
+        self.win = glfw.create_window(max(1, round(width / sx)),
+                                      max(1, round(height / sy)), title, None, None)
         if not self.win:
             raise RuntimeError("failed to create a GL 3.3 core window")
-        if target is None:
-            sx, sy = self._scale_at(x, y)
-            glfw.set_window_pos(self.win, round(x / sx), round(y / sy))
+        glfw.set_window_pos(self.win, round(x / sx), round(y / sy))
+        if override_redirect:
+            _raise_to_saver_level(self.win)
+            glfw.focus_window(self.win)
 
         glfw.make_context_current(self.win)
         glfw.swap_interval(1)

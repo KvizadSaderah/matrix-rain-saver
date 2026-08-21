@@ -29,23 +29,34 @@ def test_monitors_are_pixels():
     assert world_bbox(mons)[2:] >= (mons[0].width, mons[0].height)
 
 
-def test_fullscreen_keeps_the_display_mode():
-    """Regression: a point-sized fullscreen request used to switch the display mode.
+def test_full_display_window_covers_and_sits_above_the_menu_bar():
+    """A saver window covers the display in pixels and sits at the screen-saver level.
 
-    macOS reports the current mode in points but enumerates modes in pixels, so
-    asking for the point size matched no mode exactly and GLFW resized the display
-    (3024x1964 -> 1920x1200). The framebuffer must come back at the monitor's pixels.
+    Regressions this guards, both of which made the saver silently invisible:
+      - GLFW's fullscreen mode. It only composites when the process is the active
+        application, which a renderer launched from a terminal is not, so the rain ran
+        with nothing on screen. We use a borderless window instead.
+      - Window level. A plain FLOATING window is level 3, under the menu bar (24) and
+        Dock (20), so both stayed on top of the rain.
     """
+    import ctypes
+
+    from matrixrain.macwin import _objc, _send
+
     mon = monitors()[0]
     win = GLWindow(mon.x, mon.y, mon.width, mon.height, override_redirect=True)
     try:
-        # NB: a non-fullscreen window yields a NULL pointer object, not None —
-        # `is None` is always False here, so test truthiness.
-        assert bool(glfw.get_window_monitor(win.win)), "not fullscreen"
+        assert not glfw.get_window_monitor(win.win), "must not use GLFW fullscreen"
         assert (win.width, win.height) == (mon.width, mon.height), \
             f"framebuffer {win.width}x{win.height} != monitor {mon.width}x{mon.height}"
+        lib = _objc()
+        level = _send(lib, glfw.get_cocoa_window(win.win), b"level", ctypes.c_long, [])
+        assert level >= 1000, f"window level {level} is below the menu bar"
     finally:
         win.close()
+    after = monitors()[0]        # re-reads through monitors(), which re-initialises GLFW
+    assert (after.width, after.height) == (mon.width, mon.height), \
+        "the display mode changed"
 
 
 def test_windowed_geometry_is_pixels():
